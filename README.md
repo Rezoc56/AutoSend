@@ -1,206 +1,223 @@
-# AutoSend (Rust)
+# AutoSend
 
-Полный порт `AutoSend.py` (AutoSend v2.0) на Rust с сохранением интерфейса, функциональности
-и совместимости настроек. Нативная Windows-программа: один исполняемый файл `AutoSend.exe`
-(~7 МБ), без Python и без установки.
+Стабильная версия — **2.0**
 
-## Возможности
+AutoSend — простая программа для автоматической вставки и отправки текста. Версия 2.0 — нативная Windows-программа на Rust: один исполняемый файл `AutoSend.exe` (~7 МБ), без Python и без установки.
 
-- Тёмный интерфейс (egui/eframe): поле текста со счётчиком символов и непустых строк,
-  выбор клавиши активации, задержка 0–5 с со слайдером, слайдер «Интервал повтора» 0–5 с,
-  режимы «Текст + Enter» / «Только текст», способ ввода «Вставка (мгновенно)» / «По символам»,
-  опции «По очереди (строка = нажатие)», «Случайность задержки», «Поверх всех окон»,
-  кнопка «Запустить» / «Остановить».
-- **Мгновенный ввод «Вставка (мгновенно)» (по умолчанию).** Все символы текста преобразуются
-  в события `SendInput` (реальные скан-коды раскладки, для символов вне раскладки — Unicode)
-  и отправляются **одним пакетом** — без буфера обмена, без `Ctrl+V` и без пауз. Текст
-  появляется целиком сразу. В режиме «По символам» те же события отправляются по одному
-  с паузой 2 мс между символами (как в v1.5).
-- Глобальные горячие клавиши: `F8` — запуск/остановка (глобально), `Ctrl+Enter` — внутри окна.
-  Захват клавиши активации работает и при активном окне AutoSend.
-- **Удержание клавиши активации.** Короткое нажатие всегда отправляет текст ровно один раз.
-  Если держать клавишу активации дольше 0,5 с, включается бесконечная повторная отправка:
-  пауза между повторами задаётся отдельным слайдером «Интервал повтора» (0–5 с, шаг 0,1 с;
-  0 — максимально быстро, насколько позволяет система). «Задержка перед отправкой» действует
-  на первое нажатие. Отпускание клавиши мгновенно отменяет ещё не отправленный повтор; потеря
-  отпускания (Win+L и т.п.) ловится по таймауту.
-- Статус-бар: версия, проверка обновлений, кнопка «Обновить», статус и счётчик «Отправлено: N».
-- Проверка обновлений в фоновом потоке: `version.txt` с GitHub (основной URL + зеркала jsDelivr,
-  общий таймаут 5 с, нативный TLS), семантическое сравнение версий; кнопка «Обновить»
-  открывает `https://rezocstudio.com/autosend.php`.
-- Полная совместимость настроек с Python-версией:
-  `%APPDATA%\Rezoc Studio\AutoSend\settings.json` с ключами
-  (`key`, `text`, `delay`, `hold_interval`, `mode`, `input`, `sequential`, `humanize`, `topmost`);
-  старые файлы без `"input"`/`"hold_interval"` читаются как есть (вставка мгновенно, интервал 0).
-- Автоматическая миграция со старого `settings.txt` (строки: key, text, delay, mode).
+## Что нового в 2.0
 
-## Что исправлено по сравнению с Python-версией
+* Программа переписана на Rust (egui/eframe): нативный интерфейс, единый исполняемый файл, без Python и внешних библиотек.
+* Добавлен режим **«Вставка (мгновенно)»** (по умолчанию): весь текст отправляется одним пакетом через `SendInput` — без буфера обмена, `Ctrl+V` и паузы между символами. В режиме «По символам» текст вводится по одному символу, как раньше.
+* Добавлена отправка по **удержанию клавиши активации**: короткое нажатие отправляет текст один раз, удержание дольше 0,5 с включает бесконечную повторную отправку до отпускания клавиши.
+* Добавлен ползунок **«Интервал повтора»** рядом с «Задержкой перед отправкой»: регулирует скорость повторной отправки при удержании (0–5 с, 0 — максимально быстро).
+* Захват клавиши активации теперь работает и при активном окне AutoSend; `F8` и `Ctrl+Enter` работают в любом окне.
+* Поддерживаются комбинации клавиш (`Ctrl+Shift+A`, `Alt+F5`, `Win+...`); захват отменяется по `Esc`.
+* Компактная нижняя часть окна: кнопка «Запустить / Остановить» и строка подсказки прижаты к низу, уведомления показываются там же.
+* Исправлена проверка обновлений: нативный TLS (SChannel), зеркала jsDelivr и поддержка системного прокси Windows; основной адрес — `version.txt` в репозитории GitHub.
+* Настройки в JSON сохраняют все параметры, включая `input` и `hold_interval`; старый `settings.txt` и старые `settings.json` подхватываются автоматически.
+* Улучшена надёжность: отмена задержки и ввода мгновенная, отправка в другое окно при потере фокуса отменяется с уведомлением, повреждённый файл настроек не затирается, запись настроек атомарная.
+* Сохранены возможности версии 1.5: режим «По очереди (строка = нажатие)», глобальная клавиша **F8**, счётчик отправок, счётчик символов и непустых строк, «Случайность задержки» (±30%), «Поверх всех окон», режимы «Текст + Enter» / «Только текст».
 
-| Проблема в `AutoSend.py` | Решение в Rust-версии |
-|---|---|
-| Конфликт `F8` с клавишей активации | `F8` зарезервирована: выбрать её нельзя (уведомление, захват продолжается); `f8` из старых настроек отбрасывается с предупреждением |
-| Вызовы Tk из рабочих потоков (`root.after` из worker) | UI-поток — единственный, кто трогает egui; фоновые потоки шлют события через канал и `request_repaint()` |
-| Поток на каждое нажатие, гонки и дубли отправки | Один постоянный worker-поток, одновременно выполняется только одна отправка |
-| «Стоп» и закрытие окна не отменяли `time.sleep` | Отмена через `CancelToken` (поколения + `Condvar`): задержка прерывается мгновенно, печать останавливается в пределах ~2 мс |
-| Отправка в другое окно при потере фокуса | Запоминается окно-цель; фокус проверяется после задержки, перед вводом и перед каждым символом; при смене фокуса отправка отменяется с уведомлением |
-| Отправка в собственное окно AutoSend | Окно-цель сверяется с PID текущего процесса — отправка пропускается с уведомлением |
-| Только одиночные клавиши | Поддерживаются комбинации (`Ctrl+Shift+A`, `Alt+F5`, `Win+...`); захват отменяется по `Esc` |
-| Символы, введённые самой программой, снова ловились хуком | События с флагом `LLKHF_INJECTED` игнорируются |
-| Клавиша-триггер протекала в целевое окно/чат | Нажатие и отпускание перехваченной клавиши подавляются (swallow); авто-повтор не вызывает повторную отправку |
-| Залипание клавиш после потерянного key-up (Win+L и т.п.) | Устаревшие записи о зажатых клавишах автоматически очищаются |
-| Сравнение версий как строк (`"1.10" != "1.9"`) | Семантическое сравнение; старая удалённая версия не предлагается как обновление; мусор в `version.txt` = ошибка проверки |
-| Падение/мусор при загрузке `settings.json` | Ленивый парсинг по полям, значения по умолчанию, `delay` зажимается в 0–5 и округляется до 0.1; повреждённый файл не затирается без изменений |
-| Неатомарная запись настроек | Запись во временный файл + `rename`; автосохранение через 1 с после последнего изменения, при запуске и закрытии |
-| Отправка через буфер обмена / `keyboard.write` | `SendInput`: реальные скан-коды (`VkKeyScanExW` / `MapVirtualKeyExW`), для символов вне раскладки — `KEYEVENTF_UNICODE`. По умолчанию весь текст отправляется одним пакетом (мгновенно), по желанию — посимвольно |
-| Нет уведомления о блокировке ввода (UIPI) | Если `SendInput` заблокирован, показывается подсказка запустить программу от имени администратора |
-| Смещение интерфейса на HiDPI | DPI-масштабирование целиком на egui/eframe |
-| Однострочные текстовые поля без нормального контекстного меню | Многострочный `TextEdit` с контекстным меню, `Ctrl+C/V/X/A/Z/Y` |
+## Функционал
+
+AutoSend — простая программа для автоматической вставки и отправки текста.
+
+Принцип работы:
+
+1. Введите необходимый текст.
+2. Выберите клавишу активации.
+3. Запустите программу.
+4. Нажмите выбранную клавишу в любом приложении, где доступен ввод текста.
+
+После нажатия выбранной клавиши программа автоматически вставит заранее подготовленный текст.
+
+Если выбран режим **«Текст + Enter»**, сообщение будет автоматически отправляться сразу после вставки текста. Клавишу активации можно удерживать: короткое нажатие отправляет текст один раз, а удержание дольше 0,5 с запускает повторную отправку с выбранным интервалом, пока клавиша не будет отпущена.
 
 Дополнительно:
 
-- `messagebox` заменены на ненавязчивые встроенные уведомления в окне;
-- иконка окна рисуется кодом (без внешних файлов);
-- вместо символа `●` в статусе рисуется точка (не зависит от шрифта);
-- `F8` и клавиша активации теперь не попадают в целевую программу (сознательное отличие:
-  в Python нажатие триггера могло вставиться в чат перед текстом);
-- хвостовые переводы строк не отправляются (как `rstrip('\n')` в Python);
-- `Ctrl+Shift+A` и т.п. сравниваются точно: хоткей `a` не срабатывает на `Shift+A`.
+* **F8** — глобальный запуск и остановка (работает, даже когда окно программы не в фокусе).
+* **Ctrl+Enter** — запуск и остановка, когда окно AutoSend активно.
+* **«По очереди»** — каждая непустая строка отправляется отдельным нажатием, после последней строки отправка начинается заново.
+* **«Случайность задержки»** — разброс задержки ±30%.
+* **«Поверх всех окон»** — окно всегда остаётся видимым поверх других.
+* **«Вставка (мгновенно)» / «По символам»** — выбор способа ввода текста.
 
-## Изменения в v2.0
+## Информация, которая может быть полезна
 
-- **Компактная нижняя часть окна.** Кнопка «Запустить/Остановить» прижата к низу, сразу под
-  ней — строка подсказки (`Ctrl+Enter / F8 — запустить/остановить`); уведомления и подсказка
-  захвата клавиши показываются в этой же нижней строке. Высота окна 480×502 (с учётом
-  добавленного слайдера «Интервал повтора»).
-- **Мгновенный ввод вместо печати по умолчанию.** Новый параметр `"input": "paste" | "type"` и
-  переключатель «Способ ввода» в интерфейсе. «Вставка (мгновенно)» отправляет весь текст одним
-  пакетом `SendInput` без буфера обмена; «По символам» — прежняя посимвольная печать. Старые
-  `settings.json` без `"input"` получают `"paste"`.
-- **Отправка по удержанию клавиши активации.** Нажатие отправляет текст один раз; если
-  клавиша остаётся зажатой дольше 0,5 с, запускается непрерывная повторная отправка, пока
-  клавиша не будет отпущена. Скорость повторов регулируется отдельным слайдером «Интервал
-  повтора» рядом с ползунком задержки (новый ключ настроек `"hold_interval"`). Авто-повтор
-  клавиши используется как heartbeat, а не как отдельное нажатие.
-- **Захват клавиши при активном окне AutoSend.** winit регистрирует raw input, из-за чего
-  `WH_KEYBOARD_LL` не вызывается для ввода в собственное окно; поэтому при активном окне
-  AutoSend захват клавиши, `F8`, `Ctrl+Enter` и предупреждение «Автоотправка не срабатывает,
-  когда активно окно AutoSend» обрабатываются из событий egui. Для неактивного окна работает
-  глобальный хук, как раньше.
-- **Исправлена проверка обновлений.** В `ureq 3` провайдер TLS по умолчанию — Rustls, и без
-  фичи `rustls` каждый HTTPS-запрос падал, показывая «Нет соединения». Теперь явно выбран
-  `TlsProvider::NativeTls` (SChannel), добавлены зеркала jsDelivr и поддержка системного
-  прокси Windows; основной URL остался прежним.
-- **Версия 2.0** (`Cargo.toml` 2.0.0).
-- `settings.json` с UTF-8 BOM (сохранённый Блокнотом/PowerShell) теперь корректно читается.
+* Программа может работать без подключения к интернету.
+* Интернет используется только для проверки наличия обновлений (`version.txt` с GitHub; при недоступности используются зеркала jsDelivr). Кнопка «Обновить» открывает страницу `https://rezocstudio.com/autosend.php`.
+* Для сохранения настроек программа создаёт файл:
 
-## Сборка и запуск
+`C:\Users\Имя Пользователя\AppData\Roaming\Rezoc Studio\AutoSend\settings.json`
 
-Требования: Windows 10/11 x64, Rust stable (edition 2024, проверено на 1.101) с тулчейном
-`stable-x86_64-pc-windows-msvc` и установленным Visual Studio Build Tools (MSVC).
+В данном файле сохраняются:
+
+* выбранная клавиша активации;
+* введённый текст;
+* задержка перед отправкой;
+* интервал повтора при удержании;
+* режим отправки;
+* способ ввода;
+* остальные опции (по очереди, случайность задержки, поверх всех окон).
+
+Благодаря этому настройки не требуется вводить заново после каждого запуска программы. При первом запуске старый файл `settings.txt` из версий 1.x автоматически переносится в `settings.json`.
+
+Полезно знать:
+
+* Если целевое приложение запущено от имени администратора, запустите AutoSend также от имени администратора — иначе Windows заблокирует ввод (UIPI), и программа покажет уведомление.
+* Клавиша **F8** перехватывается глобально, пока AutoSend запущен. Не запускайте две копии программы одновременно.
+* AutoSend никогда не отправляет текст в собственное окно — при активном окне AutoSend показывается подсказка.
+* В режиме «Вставка (мгновенно)» буфер обмена не используется. При удержании клавиши с интервалом 0 скорость отправки ограничена только обработкой ввода целевой программой; если она не успевает, часть символов может теряться — увеличьте «Интервал повтора» или «Задержку перед отправкой».
+* Ввод выполняется через `SendInput` реальными скан-кодами раскладки; для символов вне раскладки (другая раскладка, эмодзи, AltGr-символы) используется `KEYEVENTF_UNICODE`. Некоторые игры и античиты могут блокировать `SendInput`.
+
+## Установка (простая)
+
+1. Скачайте готовый исполняемый файл `AutoSend.exe`.
+2. Запустите программу.
+
+## Установка (из исходного кода)
+
+### Требования
+
+* Windows 10/11 x64.
+* Rust stable (edition 2024; проверено на 1.101) с тулчейном `stable-x86_64-pc-windows-msvc`.
+* Visual Studio Build Tools с компонентами C++ (MSVC).
+
+### Сборка
 
 ```bash
-cd D:\Rezoc_Studio\autosend-rust
+cd autosend-rust
 cargo build --release
 ```
 
-Готовый файл: `target\release\AutoSend.exe`.
+После завершения сборки готовый файл будет находиться здесь:
 
-Проверки:
+`target\release\AutoSend.exe`
+
+### Запуск программы (отладка)
 
 ```bash
-cargo test        # 37 юнит-тестов
-cargo clippy      # без предупреждений
+cargo run
 ```
 
-## Архитектура
+В debug-сборке открывается дополнительное консольное окно; release-сборка собрана без консоли.
 
-```
-src/
-├── main.rs              точка входа, viewport, загрузка настроек
-├── app.rs               egui-интерфейс и оркестрация (единственный поток с UI-состоянием)
-├── theme.rs             палитра, стиль egui, генерация иконки окна
-├── events.rs            типы событий между потоками, Emitter (канал + request_repaint)
-├── worker.rs            постоянный поток отправки (задержка → проверка фокуса → ввод)
-├── update.rs            фоновая проверка обновлений (ureq)
-├── core/
-│   ├── engine.rs        чистая логика: сообщения, очередь, задержка, humanize, RNG
-│   ├── cancel.rs        CancelToken: поколения + Condvar
-│   ├── settings.rs      загрузка/миграция/валидация/атомарное сохранение настроек
-│   └── version.rs       разбор и семантическое сравнение версий
-└── platform/
-    ├── hotkey.rs        модель хоткеев, парсинг/форматирование имён и комбинаций, egui Key → VK
-    ├── hook.rs          WH_KEYBOARD_LL на отдельном потоке (захват, триггер, F8, swallow)
-    └── input.rs         ввод через SendInput: мгновенный пакет всех символов или посимвольно
+### Проверки
+
+```bash
+cargo test
+cargo clippy
 ```
 
-Потоки:
+---
 
-1. **UI-поток (egui)** — рисует интерфейс, разбирает входящие события, запускает/останавливает
-   сессии, сохраняет настройки.
-2. **Hook-поток** — `WH_KEYBOARD_LL` со своим циклом сообщений; при действиях клавиатуры
-   отправляет `AppEvent::{Trigger, Toggle, Captured, CaptureCancelled}`.
-3. **Worker-поток** — получает `SendJob`, ждёт задержку с возможностью отмены, проверяет фокус
-   и печатает текст, возвращает `WorkerEvent::{Sent, Aborted}`.
-4. **Поток проверки обновлений** — одноразовый запрос к `version.txt`.
+# AutoSend
 
-Поколения отмены: `start_script` / `stop_script` / `shutdown` вызывают `cancel.bump()`.
-Задание помнит своё поколение и мгновенно становится отменённым; устаревшие события worker-а
-игнорируются по номеру поколения.
+Stable version — **2.0**
 
-## Ограничения и известные особенности
+AutoSend is a simple utility for automatic text insertion and sending. Version 2.0 is a native Windows application written in Rust: a single `AutoSend.exe` (~7 MB), no Python, no installation required.
 
-- **Права администратора (UIPI).** Если целевое окно запущено от администратора, а AutoSend —
-  нет, Windows заблокирует `SendInput`. Программа покажет уведомление — запустите AutoSend
-  от имени администратора. Обратная ситуация (AutoSend от администратора, цель — нет) работает.
-- **Игры и античиты.** Ввод через `SendInput` может блокироваться защитой игр; это ограничение
-  ОС/античита, а не программы. Для символов вне активной раскладки используется
-  `KEYEVENTF_UNICODE`, который понимают обычные Win32-приложения, но не все игры/DirectInput.
-- **Мгновенный ввод и удержание клавиши.** В режиме «Вставка (мгновенно)» текст появляется
-  целиком за один вызов `SendInput`; буфер обмена не используется. При удержании клавиши
-  активации дольше 0,5 с цикл «отправить → пауза интервала → следующая отправка» идёт через
-  UI-поток, поэтому реальная частота при интервале 0 зависит от скорости обработки сообщений
-  целевой программой (обычно сотни отправок в секунду). Если целевая программа не успевает
-  обрабатывать очередь ввода, часть символов может теряться — увеличьте «Интервал повтора»
-  или «Задержку перед отправкой».
-- **Раскладка.** Скан-коды подбираются под раскладку потока-цели на момент ввода. Символы,
-  которых нет в раскладке (например, английские буквы при русской раскладке, эмодзи, `AltGr`-символы),
-  отправляются как Unicode. «Мёртвые клавиши» (dead keys) некоторых раскладок могут работать
-  некорректно — это редкий случай.
-- **`F8` перехватывается глобально**, пока AutoSend запущен (как и в Python-версии). Если `F8`
-  нужна другой программе, закройте AutoSend.
-- **Один экземпляр.** Не запускайте две копии одновременно: они будут конфликтовать за `F8`.
-- **Графика.** Используется рендерер `glow` (OpenGL). На системах без рабочего OpenGL
-  (некоторые RDP/VM) окно может не создаться — при необходимости можно переключить
-  `Renderer` на `wgpu` (потребует фичу `wgpu` в `eframe`).
-- **Запуск из исходников.** `cargo run` (debug) открывает консольное окно; release-сборка
-  собрана как `windows_subsystem = "windows"` и консоль не показывает.
+## What's New in Version 2.0
 
-## Настройки
+* Rewritten in Rust (egui/eframe): native interface, single executable, no Python or external libraries.
+* Added the **"Paste (instant)"** input method (default): the whole text is sent in one `SendInput` batch — no clipboard, no `Ctrl+V`, no pauses between characters. "By characters" types the text one character at a time, as before.
+* Added **hold-to-repeat** for the activation key: a short tap sends the text once; holding the key for more than 0.5 s starts continuous re-sending until the key is released.
+* Added a **"Repeat interval"** slider next to "Delay before sending" to control the hold-repeat speed (0–5 s, 0 = as fast as possible).
+* Activation key capture now works while the AutoSend window itself is focused; `F8` and `Ctrl+Enter` work in any window.
+* Key combinations are supported (`Ctrl+Shift+A`, `Alt+F5`, `Win+...`); `Esc` cancels capture.
+* Compact bottom area: the Start / Stop button and the hint line are pinned to the bottom, notifications are shown there too.
+* Fixed update checking: native TLS (SChannel), jsDelivr mirrors and Windows system proxy support; the primary source is still `version.txt` in the GitHub repository.
+* JSON settings keep all options, including `input` and `hold_interval`; the old `settings.txt` and older `settings.json` files are imported automatically.
+* Improved reliability: delay and input are cancelled instantly, sending is aborted with a notice if focus is lost, a corrupted settings file is never overwritten silently, settings are saved atomically.
+* All version 1.5 features are kept: "Sequential (line = press)" mode, global **F8** hotkey, sent counter, character and non-empty line counter, "Randomize delay" (±30%), "Always on top", "Text + Enter" / "Text only" modes.
 
-Файл: `%APPDATA%\Rezoc Studio\AutoSend\settings.json`.
+## Features
 
-```json
-{
-  "key": "ctrl+shift+a",
-  "text": "Текст для отправки",
-  "delay": 1.5,
-  "hold_interval": 0.0,
-  "mode": "enter",
-  "input": "paste",
-  "sequential": false,
-  "humanize": false,
-  "topmost": false
-}
+AutoSend is a simple utility for automatic text insertion and sending.
+
+How it works:
+
+1. Enter the desired text.
+2. Select an activation key.
+3. Start the program.
+4. Press the selected key in any application where text input is available.
+
+The program will automatically insert the predefined text.
+
+If the **"Text + Enter"** mode is selected, the message is automatically sent right after the text is inserted. The activation key can also be held down: a short tap sends the text once, while holding it for more than 0.5 s repeats sending at the configured interval until the key is released.
+
+Additional features:
+
+* **F8** — global start/stop (works even when the program window is not focused).
+* **Ctrl+Enter** — start/stop while the AutoSend window is focused.
+* **Sequential** — each non-empty line is sent on a separate press, looping back to the first line after the last one.
+* **Randomize delay** — ±30% delay variation.
+* **Always on top** — the window stays above other windows.
+* **Paste (instant) / By characters** — choose how the text is entered.
+
+## Additional Information
+
+* The program can work without an internet connection.
+* Internet access is only used to check for software updates (`version.txt` from GitHub, with jsDelivr mirrors as a fallback). The "Update" button opens `https://rezocstudio.com/autosend.php`.
+* The program creates the following file:
+
+`C:\Users\Username\AppData\Roaming\Rezoc Studio\AutoSend\settings.json`
+
+This file stores:
+
+* the selected activation key;
+* the entered text;
+* the delay before sending;
+* the hold repeat interval;
+* the sending mode;
+* the input method;
+* the remaining options (sequential, randomize delay, always on top).
+
+This allows the program to restore settings automatically on the next launch. On first launch, the old `settings.txt` from versions 1.x is migrated to `settings.json` automatically.
+
+Good to know:
+
+* If the target application is running as administrator, run AutoSend as administrator too — otherwise Windows blocks input (UIPI) and the program shows a notice.
+* **F8** is captured globally while AutoSend is running. Do not run two copies of the program at once.
+* AutoSend never sends text into its own window — a hint is shown when the AutoSend window is focused.
+* The "Paste (instant)" mode does not use the clipboard. With a hold interval of 0 the repeat speed is limited only by how fast the target application processes input; if it cannot keep up, some characters may be lost — increase the "Repeat interval" or "Delay before sending".
+* Input is injected with `SendInput` using real keyboard scan codes; characters missing from the active layout (another layout, emoji, AltGr symbols) fall back to `KEYEVENTF_UNICODE`. Some games and anti-cheat systems may block `SendInput`.
+
+## Installation (Easy)
+
+1. Download the prebuilt `AutoSend.exe` file.
+2. Run the program.
+
+## Installation (From Source Code)
+
+### Requirements
+
+* Windows 10/11 x64.
+* Rust stable (edition 2024; tested with 1.101) with the `stable-x86_64-pc-windows-msvc` toolchain.
+* Visual Studio Build Tools with C++ (MSVC) components.
+
+### Building
+
+```bash
+cd autosend-rust
+cargo build --release
 ```
 
-- `key` — каноническая строка (`"f8"`, `"enter"`, `"ctrl+shift+a"`, `"numpad 5"`, ...);
-  пустая строка или placeholder-строки Python-версии («Выберите клавишу», «Нажмите клавишу...»)
-  означают «клавиша не выбрана».
-- `delay` — секунды, 0–5 с шагом 0.1; задержка перед первой отправкой по нажатию.
-- `hold_interval` — секунды, 0–5 с шагом 0.1; пауза между повторными отправками при
-  удержании клавиши активации (0 — максимально быстро). В старых файлах отсутствует → 0.
-- `mode` — `"enter"` («Текст + Enter») или `"paste"` («Только текст»).
-- `input` — `"paste"` (мгновенный ввод всего текста одним пакетом, по умолчанию) или `"type"`
-  (посимвольный ввод).
-- При первом запуске без `settings.json` ищется старый `settings.txt`; после миграции
-  настройки сразу сохраняются в JSON.
+After compilation, the executable file will be located here:
+
+`target\release\AutoSend.exe`
+
+### Running the Program (Debug)
+
+```bash
+cargo run
+```
+
+Debug builds open an additional console window; the release build is compiled without a console.
+
+### Checks
+
+```bash
+cargo test
+cargo clippy
+```
