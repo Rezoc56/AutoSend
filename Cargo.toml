@@ -1,0 +1,33 @@
+[package]
+name = "autosend-rust"
+version = "2.0.0"
+edition = "2024"
+description = "AutoSend — автоматическая отправка текста по глобальной клавише"
+authors = ["Rezoc Studio"]
+
+[[bin]]
+name = "AutoSend"
+path = "src/main.rs"
+
+[dependencies]
+egui = "0.38"
+eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow", "clipboard", "links", "system_fonts"] }
+serde_json = "1"
+crossbeam-channel = "0.5"
+ureq = { version = "3", default-features = false, features = ["native-tls", "win-system-proxy"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.101", features = [
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+codegen-units = 1
+panic = "abort"
